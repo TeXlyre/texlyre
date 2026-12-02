@@ -11,7 +11,7 @@ const execAsync = promisify(exec);
 const ASSETS = [
 	{
 		name: 'drawio-embed',
-		version: 'v31.6.1',
+		version: 'v32.7.10',
 		url: (version) =>
 			`https://github.com/TeXlyre/drawio-embed-mirror/archive/refs/tags/${version}.zip`,
 		dest: path.resolve(__dirname, '../public/core/drawio-embed'),
@@ -20,7 +20,7 @@ const ASSETS = [
 	},
 	{
 		name: 'tikz-editor',
-		version: 'v1.1.0',
+		version: 'v1.3.0',
 		url: (version) =>
 			`https://github.com/TeXlyre/tikz-editor-embed-mirror/archive/refs/tags/${version}.zip`,
 		dest: path.resolve(__dirname, '../public/core/tikz-editor'),
