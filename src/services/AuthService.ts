@@ -29,13 +29,13 @@ class AuthService {
 	private readonly DB_NAME = 'texlyre-auth';
 	private readonly USER_STORE = 'users';
 	private readonly PROJECT_STORE = 'projects';
-	private readonly DB_VERSION = 1;
+	private readonly DB_VERSION = 2;
 	private currentUser: User | null = null;
 
 	async initialize(): Promise<void> {
 		try {
 			this.db = await openDB(this.DB_NAME, this.DB_VERSION, {
-				upgrade: (db, _oldVersion, _newVersion) => {
+				upgrade: async (db, _oldVersion, _newVersion, tx) => {
 					if (!db.objectStoreNames.contains(this.USER_STORE)) {
 						const userStore = db.createObjectStore(this.USER_STORE, {
 							keyPath: 'id',
@@ -45,15 +45,34 @@ class AuthService {
 						userStore.createIndex('sessionId', 'sessionId', { unique: false });
 					}
 
-					if (!db.objectStoreNames.contains(this.PROJECT_STORE)) {
+					try {
+						const projects: Project[] = db.objectStoreNames.contains(
+							this.PROJECT_STORE,
+						)
+							? await tx.objectStore(this.PROJECT_STORE).getAll()
+							: [];
+						if (db.objectStoreNames.contains(this.PROJECT_STORE)) {
+							db.deleteObjectStore(this.PROJECT_STORE);
+						}
 						const projectStore = db.createObjectStore(this.PROJECT_STORE, {
-							keyPath: 'id',
+							keyPath: ['ownerId', 'id'],
 						});
 						projectStore.createIndex('ownerId', 'ownerId', { unique: false });
+						projectStore.createIndex('id', 'id', { unique: false });
 						projectStore.createIndex('tags', 'tags', {
 							unique: false,
 							multiEntry: true,
 						});
+						await Promise.all(
+							projects.map((project) => projectStore.add(project)),
+						);
+					} catch (error) {
+						moduleLog.error('Failed to migrate project records:', error);
+						try {
+							tx.abort();
+						} catch {
+							// A failed request may already have aborted the transaction.
+						}
 					}
 				},
 			});
@@ -247,7 +266,10 @@ class AuthService {
 		if (!this.db) return;
 
 		try {
-			const guestProjects = await this.getProjectsByUser(oldUserId);
+			const tx = this.db.transaction(this.PROJECT_STORE, 'readwrite');
+			const guestProjects: Project[] = await tx.store
+				.index('ownerId')
+				.getAll(oldUserId);
 
 			for (const project of guestProjects) {
 				const updatedProject = {
@@ -255,9 +277,11 @@ class AuthService {
 					ownerId: newUserId,
 					updatedAt: Date.now(),
 				};
-				await this.db.put(this.PROJECT_STORE, updatedProject);
+				await tx.store.put(updatedProject);
+				await tx.store.delete([oldUserId, project.id]);
 			}
 
+			await tx.done;
 			moduleLog.info(
 				`Transferred ${guestProjects.length} projects from guest ${oldUserId} to user ${newUserId}`,
 			);
@@ -270,13 +294,7 @@ class AuthService {
 		if (!this.db) return;
 
 		try {
-			const tx = this.db.transaction(
-				[this.USER_STORE, this.PROJECT_STORE],
-				'readwrite',
-			);
-			const userStore = tx.objectStore('users');
-
-			const allUsers = await userStore.getAll();
+			const allUsers = await this.db.getAll(this.USER_STORE);
 			const expiredGuests = allUsers.filter(
 				(user) => this.isGuestUser(user) && this.isGuestExpired(user),
 			);
@@ -293,39 +311,35 @@ class AuthService {
 		}
 	}
 
+	async deleteUserAccount(userId: string): Promise<void> {
+		const db = await this.getDatabase();
+		const tx = db.transaction(
+			[this.USER_STORE, this.PROJECT_STORE],
+			'readwrite',
+		);
+		const store = tx.objectStore(this.PROJECT_STORE);
+		const projects: Project[] = await store.index('ownerId').getAll(userId);
+		const unreferenced: Project[] = [];
+		for (const project of projects) {
+			await store.delete([userId, project.id]);
+			if (!(await store.index('id').count(project.id))) {
+				unreferenced.push(project);
+			}
+		}
+		await tx.objectStore(this.USER_STORE).delete(userId);
+		await tx.done;
+		for (const project of unreferenced) {
+			await cleanupProjectDatabases(project);
+		}
+	}
+
 	async cleanupExpiredGuest(guestUser: User): Promise<void> {
 		if (!this.db) return;
 
 		try {
 			moduleLog.info(`Cleaning up guest: ${guestUser.id}`);
 
-			const guestProjects = await this.getProjectsByUser(guestUser.id);
-			moduleLog.info(`Found ${guestProjects.length} guest projects to cleanup`);
-
-			for (const project of guestProjects) {
-				try {
-					await cleanupProjectDatabases(project);
-				} catch (error) {
-					moduleLog.warn(
-						`Failed to cleanup project database for ${project.id}:`,
-						error,
-					);
-				}
-			}
-
-			if (guestProjects.length > 0) {
-				const projectTx = this.db.transaction(this.PROJECT_STORE, 'readwrite');
-				for (const project of guestProjects) {
-					try {
-						await projectTx.objectStore('projects').delete(project.id);
-					} catch (error) {
-						moduleLog.warn(`Failed to delete project ${project.id}:`, error);
-					}
-				}
-			}
-
-			const userTx = this.db.transaction(this.USER_STORE, 'readwrite');
-			await userTx.objectStore('users').delete(guestUser.id);
+			await this.deleteUserAccount(guestUser.id);
 
 			moduleLog.info(`Successfully cleaned up guest: ${guestUser.id}`);
 		} catch (error) {
@@ -608,7 +622,17 @@ class AuthService {
 			ownerId: currentUser.id,
 		};
 
-		await db.put(this.PROJECT_STORE, newProject);
+		const tx = db.transaction(this.PROJECT_STORE, 'readwrite');
+		const existing: Project | undefined = await tx.store.get([
+			currentUser.id,
+			projectId,
+		]);
+		if (existing) {
+			await tx.done;
+			return existing;
+		}
+		await tx.store.add(newProject);
+		await tx.done;
 
 		if (shouldAutoSync()) {
 			diskBackupService.synchronize(newProject.id).catch(console.error);
@@ -620,17 +644,21 @@ class AuthService {
 	async updateProject(project: Project): Promise<Project> {
 		if (!this.db) await this.initialize();
 
-		const existingProject = await this.db?.get(this.PROJECT_STORE, project.id);
+		const existingProject = await this.getProjectById(project.id);
 		if (!existingProject) {
 			throw new Error(t('Project not found'));
 		}
 
-		if (existingProject.ownerId !== this.currentUser?.id) {
+		if (
+			existingProject.ownerId !== this.currentUser?.id ||
+			project.ownerId !== existingProject.ownerId
+		) {
 			throw new Error(t('You do not have permission to update this project'));
 		}
 
 		const updatedProject: Project = {
 			...project,
+			ownerId: existingProject.ownerId,
 			updatedAt: Date.now(),
 		};
 
@@ -676,28 +704,32 @@ class AuthService {
 	}
 
 	async deleteProject(id: string): Promise<void> {
-		if (!this.db) await this.initialize();
+		const db = await this.getDatabase();
+		const userId = this.currentUser?.id;
+		if (!userId) throw new Error(t('User not authenticated'));
 
-		const project = await this.db?.get(this.PROJECT_STORE, id);
+		const tx = db.transaction(this.PROJECT_STORE, 'readwrite');
+		const project: Project | undefined = await tx.store.get([userId, id]);
 		if (!project) {
+			await tx.done;
 			throw new Error(t('Project not found'));
 		}
 
-		if (project.ownerId !== this.currentUser?.id) {
-			throw new Error(t('You do not have permission to delete this project'));
-		}
-
-		await this.db?.delete(this.PROJECT_STORE, id);
-		await cleanupProjectDatabases(project);
+		await tx.store.delete([userId, id]);
+		const remaining = await tx.store.index('id').count(id);
+		await tx.done;
+		if (!remaining) await cleanupProjectDatabases(project);
 
 		if (shouldAutoSync() && !this.isGuestUser(this.currentUser)) {
 			diskBackupService.synchronize().catch(console.error);
 		}
 	}
 
-	async getProjectById(id: string): Promise<Project | null> {
-		if (!this.db) await this.initialize();
-		return this.db?.get(this.PROJECT_STORE, id);
+	async getProjectById(id: string, userId?: string): Promise<Project | null> {
+		const db = await this.getDatabase();
+		const ownerId = userId ?? this.currentUser?.id;
+		if (!ownerId) return null;
+		return (await db.get(this.PROJECT_STORE, [ownerId, id])) ?? null;
 	}
 
 	async getProjectsByUser(userId?: string): Promise<Project[]> {
@@ -828,7 +860,7 @@ class AuthService {
 	async toggleFavorite(projectId: string): Promise<Project> {
 		if (!this.db) await this.initialize();
 
-		const project = await this.db?.get(this.PROJECT_STORE, projectId);
+		const project = await this.getProjectById(projectId);
 		if (!project) {
 			throw new Error(t('Project not found'));
 		}

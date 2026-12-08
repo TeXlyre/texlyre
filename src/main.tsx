@@ -19,7 +19,6 @@
 // src/main.tsx
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { openDB } from 'idb';
 
 import { createNamedLogger } from '@/logging';
 import './i18n';
@@ -212,33 +211,6 @@ async function initUserData(): Promise<void> {
 	}
 }
 
-async function initDatabases() {
-	try {
-		await openDB('texlyre-auth', 1, {
-			upgrade(db) {
-				if (!db.objectStoreNames.contains('users')) {
-					const userStore = db.createObjectStore('users', { keyPath: 'id' });
-					userStore.createIndex('username', 'username', { unique: true });
-					userStore.createIndex('email', 'email', { unique: true });
-				}
-
-				if (!db.objectStoreNames.contains('projects')) {
-					const projectStore = db.createObjectStore('projects', {
-						keyPath: 'id',
-					});
-					projectStore.createIndex('ownerId', 'ownerId', { unique: false });
-					projectStore.createIndex('tags', 'tags', {
-						unique: false,
-						multiEntry: true,
-					});
-				}
-			},
-		});
-	} catch (error) {
-		moduleLog.error('Failed to initialize databases:', error);
-	}
-}
-
 function setupDirection() {
 	const settingsKey = 'texlyre-settings';
 	const existingSettings = localStorage.getItem(settingsKey);
@@ -266,11 +238,7 @@ function setupDirection() {
 
 async function startApp() {
 	try {
-		await Promise.all([
-			initDatabases(),
-			authService.initialize(),
-			initUserData(),
-		]);
+		await Promise.all([authService.initialize(), initUserData()]);
 	} catch (error) {
 		moduleLog.error('Error during initialization:', error);
 	}

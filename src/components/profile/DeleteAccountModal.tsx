@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { t } from '@/i18n';
 import { createNamedLogger } from '@/logging';
 import { useAuth } from '../../hooks/useAuth';
-import { cleanupProjectDatabases } from '../../utils/dbDeleteUtils';
 import { TrashIcon, ExportIcon } from '../common/Icons';
 import Modal from '../common/Modal';
 import { chelysAccountSyncService } from '../../services/ChelysAccountSyncService';
@@ -25,7 +24,7 @@ const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
 	onAccountDeleted,
 	onOpenExport,
 }) => {
-	const { user, verifyPassword, getProjects } = useAuth();
+	const { user, verifyPassword } = useAuth();
 	const [currentPassword, setCurrentPassword] = useState('');
 	const [confirmationText, setConfirmationText] = useState('');
 	const [isDeleting, setIsDeleting] = useState(false);
@@ -69,32 +68,8 @@ const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
 	};
 
 	const deleteUserAccount = async (userId: string): Promise<void> => {
-		const projects = await getProjects();
-
-		for (const project of projects) {
-			await cleanupProjectDatabases(project);
-		}
-
-		// Import authService only for direct database access
-		// This is needed because we need to delete from multiple stores in a transaction
 		const { authService } = await import('../../services/AuthService');
-
-		const authDb = authService.db;
-		if (!authDb) {
-			throw new Error(t('Database not available'));
-		}
-
-		const tx = authDb.transaction(['projects', 'users'], 'readwrite');
-		const projectStore = tx.objectStore('projects');
-		const userStore = tx.objectStore('users');
-
-		const userProjects = await projectStore.index('ownerId').getAll(userId);
-		for (const project of userProjects) {
-			await projectStore.delete(project.id);
-		}
-
-		await userStore.delete(userId);
-		await tx.done;
+		await authService.deleteUserAccount(userId);
 
 		const userSettingsKey = `texlyre-user-${userId}-settings`;
 		const userPropertiesKey = `texlyre-user-${userId}-properties`;

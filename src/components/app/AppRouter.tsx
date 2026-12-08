@@ -110,6 +110,7 @@ const downloadAndExtractZip = async (
 
 const AppRouter: React.FC = () => {
 	const {
+		user,
 		isAuthenticated,
 		isInitializing,
 		logout,
@@ -137,39 +138,8 @@ const AppRouter: React.FC = () => {
 	);
 
 	const processedProjectHashRef = useRef<string | null>(null);
-
-	const createProjectForDocument = useCallback(
-		async (
-			docUrl: string,
-			name: string,
-			description: string,
-			type: string,
-			group?: string,
-		) => {
-			try {
-				await new Promise((resolve) => setTimeout(resolve, 500));
-
-				const project = await createProject({
-					name,
-					description,
-					type,
-					group,
-					docUrl,
-					tags: [],
-					isFavorite: false,
-				});
-
-				setCurrentProjectId(project.id);
-				sessionStorage.setItem('currentProjectId', project.id);
-
-				return project;
-			} catch (error) {
-				moduleLog.error('Failed to create project for document:', error);
-				throw error;
-			}
-		},
-		[createProject],
-	);
+	const checkedProjectRef = useRef<string | null>(null);
+	const pendingRegistrationRef = useRef<Promise<void> | null>(null);
 
 	const createProjectFromUrl = useCallback(
 		async (params: UrlProjectParams): Promise<string | null> => {
@@ -244,7 +214,7 @@ const AppRouter: React.FC = () => {
 				setTargetFilePath(null);
 				setCurrentProjectId(null);
 				sessionStorage.removeItem('currentProjectId');
-				sessionStorage.removeItem('lastCheckedDocUrl');
+				checkedProjectRef.current = null;
 				setCurrentView('projects');
 			}
 		},
@@ -310,59 +280,53 @@ const AppRouter: React.FC = () => {
 	}, [resolveViewFromHash]);
 
 	useEffect(() => {
+		if (!isAuthenticated || isInitializing || !docUrl || !user) return;
+
+		const key = JSON.stringify([user.id, docUrl]);
+		if (checkedProjectRef.current === key) return;
+		checkedProjectRef.current = key;
+
 		const checkAndCreateProject = async () => {
-			if (isAuthenticated && !isInitializing && docUrl) {
-				const lastCheckedUrl = sessionStorage.getItem('lastCheckedDocUrl');
-				if (lastCheckedUrl === docUrl) {
-					return;
+			try {
+				const existingProjects = await getProjects();
+				if (checkedProjectRef.current !== key) return;
+				let project = existingProjects.find((p) => p.docUrl === docUrl);
+				if (!project) {
+					const metadata = await collabService.getDocumentMetadata(docUrl);
+					if (checkedProjectRef.current !== key) return;
+					project = await createProject({
+						name: metadata
+							? metadata.name || 'Untitled Project'
+							: 'Shared Document',
+						description: metadata
+							? metadata.description || ''
+							: 'Shared via URL',
+						type: metadata?.type || 'latex',
+						docUrl,
+						tags: [],
+						isFavorite: false,
+					});
 				}
-
-				sessionStorage.setItem('lastCheckedDocUrl', docUrl);
-
-				try {
-					const existingProjects = await getProjects();
-					const existingProject = existingProjects.find(
-						(p) => p.docUrl === docUrl,
-					);
-
-					if (existingProject) {
-						setCurrentProjectId(existingProject.id);
-						sessionStorage.setItem('currentProjectId', existingProject.id);
-					} else {
-						const metadata = await collabService.getDocumentMetadata(docUrl);
-
-						if (metadata) {
-							createProjectForDocument(
-								docUrl,
-								metadata.name || 'Untitled Project',
-								metadata.description || '',
-								metadata.type || 'latex',
-							);
-						} else {
-							createProjectForDocument(
-								docUrl,
-								'Shared Document',
-								'Shared via URL',
-								'latex',
-							);
-						}
-					}
-				} catch (error) {
-					moduleLog.error(
-						'Error checking/creating project for shared document:',
-						error,
-					);
-				}
+				if (checkedProjectRef.current !== key) return;
+				setCurrentProjectId(project.id);
+				sessionStorage.setItem('currentProjectId', project.id);
+			} catch (error) {
+				if (checkedProjectRef.current === key) checkedProjectRef.current = null;
+				moduleLog.error(
+					'Error checking/creating project for shared document:',
+					error,
+				);
 			}
 		};
 
-		checkAndCreateProject();
+		pendingRegistrationRef.current = checkAndCreateProject();
 	}, [
 		isAuthenticated,
 		isInitializing,
+		user,
 		docUrl,
 		getProjects,
-		createProjectForDocument,
+		createProject,
 	]);
 
 	useEffect(() => {
@@ -436,26 +400,27 @@ const AppRouter: React.FC = () => {
 	};
 
 	const handleLogout = async () => {
+		checkedProjectRef.current = null;
 		await logout();
 		setDocUrl(null);
 		setCurrentProjectId(null);
 		setTargetDocId(null);
 		setTargetFilePath(null);
 		sessionStorage.removeItem('currentProjectId');
-		sessionStorage.removeItem('lastCheckedDocUrl');
 		replaceHash('');
 		window.location.reload();
 		setCurrentView('auth');
 	};
 
-	const handleBackToProjects = () => {
+	const handleBackToProjects = async () => {
+		await pendingRegistrationRef.current;
 		setCurrentView('projects');
 		setDocUrl(null);
 		setCurrentProjectId(null);
 		setTargetDocId(null);
 		setTargetFilePath(null);
 		sessionStorage.removeItem('currentProjectId');
-		sessionStorage.removeItem('lastCheckedDocUrl');
+		checkedProjectRef.current = null;
 		replaceHash('');
 	};
 

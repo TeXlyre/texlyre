@@ -51,7 +51,10 @@ export class ProjectDataService {
 		if (projectIds && projectIds.length > 0) {
 			projects = [];
 			for (const projectId of projectIds) {
-				const specificProject = await authService.getProjectById(projectId);
+				const specificProject = await authService.getProjectById(
+					projectId,
+					userId,
+				);
 				if (!specificProject) {
 					moduleLog.warn(`Project ${projectId} not found, skipping`);
 					continue;

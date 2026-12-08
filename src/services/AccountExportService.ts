@@ -508,7 +508,10 @@ class AccountExportService {
 		}
 
 		for (const projectData of projects) {
-			const existingProject = await authService.getProjectById(projectData.id);
+			const existingProject = await authService.getProjectById(
+				projectData.id,
+				targetUser.id,
+			);
 
 			if (!existingProject) {
 				await this.createProjectDirectly(projectData, targetUser.id);
