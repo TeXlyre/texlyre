@@ -21,6 +21,7 @@ interface MilkdownEditorProps {
 	markdown: string;
 	editable: boolean;
 	onChange: (markdown: string) => void;
+	onSave?: () => void;
 	onReady?: (editor: Editor) => void;
 	plugins?: MilkdownPlugin[];
 	showToolbar?: boolean;
@@ -202,7 +203,21 @@ const MilkdownInner: React.FC<MilkdownEditorProps> = ({
 
 const MilkdownEditor: React.FC<MilkdownEditorProps> = (props) => (
 	<MilkdownProvider>
-		<div className='milkdown-editor-shell'>
+		<div
+			className='milkdown-editor-shell'
+			onKeyDownCapture={(event) => {
+				if (
+					(event.ctrlKey || event.metaKey) &&
+					!event.shiftKey &&
+					!event.altKey &&
+					event.key.toLowerCase() === 's'
+				) {
+					event.preventDefault();
+					event.stopPropagation();
+					props.onSave?.();
+				}
+			}}
+		>
 			{props.showToolbar !== false && (
 				<MilkdownToolbar getCurrentFilePath={props.getCurrentFilePath} />
 			)}

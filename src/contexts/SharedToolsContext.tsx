@@ -44,6 +44,7 @@ import {
 	findTrustedSharedStorage,
 	describeSharedToolAvailability,
 	localSharedToolKey,
+	mergeObservedSharedTools,
 	projectSharingKey,
 	readProjectSharedAgents,
 	readSharedToolsFromAwareness,
@@ -130,14 +131,20 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 	const [projectSharedAgents, setProjectSharedAgents] = useState<
 		ObservedSharedTool[]
 	>([]);
-	const observed = useMemo(
-		() => [...awarenessTools, ...projectSharedAgents],
-		[awarenessTools, projectSharedAgents],
-	);
 	const [, setStorageBindingRevision] = useState(0);
 	const notifiedRef = useRef(new Set<string>());
 	const acceptingStorageRef = useRef(new Set<string>());
 	const projectKey = projectSharingKey(docUrl);
+	const projectOffers = preferences.preferences.projectOffers?.[projectKey];
+	const observed = useMemo(
+		() =>
+			mergeObservedSharedTools(
+				awarenessTools,
+				projectSharedAgents,
+				projectOffers ?? [],
+			),
+		[awarenessTools, projectSharedAgents, projectOffers],
+	);
 	const currentProjectId = projectKey.startsWith('yjs:')
 		? projectKey.slice(4)
 		: projectKey;
@@ -455,8 +462,12 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 					trustedStorage?.id ?? decision?.localId ?? conflict.localId;
 
 				if (
-					tool.kind !== 'storage' &&
+					tool.advertiserId !== projectKey &&
+					(tool.kind !== 'storage' || !tool.storage) &&
 					conflict.kind === 'same-id-same-config' &&
+					localConfigs(tool.kind).some(
+						(config) => config.id === conflict.localId && config.enabled,
+					) &&
 					!decision
 				) {
 					return {
@@ -470,17 +481,24 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 				if (decision?.decision === 'ignored') {
 					return { ...tool, identity, conflict, status: 'ignored', localId };
 				}
-				if (
-					tool.kind === 'storage' &&
-					storageBinding &&
-					(storageBinding.storageProjectId !== tool.storage?.storageProjectId ||
-						storageBinding.providerId !== localId)
-				) {
-					return { ...tool, identity, conflict, status: 'ignored', localId };
-				}
 				if (decision?.decision === 'accepted') {
-					if (tool.kind !== 'storage') {
-						return { ...tool, identity, conflict, status: 'accepted', localId };
+					if (tool.kind !== 'storage' || !tool.storage) {
+						if (
+							tool.advertiserId !== projectKey ||
+							tool.kind === 'agent' ||
+							localConfigs(tool.kind).some(
+								(config) => config.id === localId && config.enabled,
+							)
+						) {
+							return {
+								...tool,
+								identity,
+								conflict,
+								status: 'accepted',
+								localId,
+							};
+						}
+						return { ...tool, identity, conflict, status: 'new', localId };
 					}
 					const binding = storageBinding;
 					if (
@@ -496,6 +514,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 			}),
 		[
 			observed,
+			projectKey,
 			localConfigs,
 			preferences.getDecision,
 			preferences.preferences,
@@ -515,25 +534,36 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 				return;
 			}
 
-			if (offer.kind !== 'storage') {
+			if (offer.kind !== 'storage' || !offer.storage) {
 				const sameExisting = offer.conflict.kind === 'same-id-same-config';
-				if (!sameExisting) addConfig(offer.kind, offer.config);
-				preferences.recordAccepted(
-					offer.kind,
-					offer,
-					offer.toolId,
-					!sameExisting,
-				);
+				const localId =
+					offer.kind === 'storage' &&
+					offer.conflict.kind === 'same-id-different-config'
+						? nanoid()
+						: offer.toolId;
+				const existing = sameExisting
+					? localConfigs(offer.kind).find((config) => config.id === localId)
+					: undefined;
+				if (!sameExisting || !existing?.enabled) {
+					addConfig(offer.kind, {
+						...(existing ?? offer.config),
+						id: localId,
+						enabled: true,
+						...(localId !== offer.toolId ? { transportId: offer.toolId } : {}),
+					});
+				}
+				preferences.recordAccepted(offer.kind, offer, localId, !sameExisting);
 				dismissToast(offer.identity);
 				return;
 			}
 
 			const attachment = offer.storage;
+			const fromProject = offer.advertiserId === projectKey;
 			if (
 				!user?.id ||
 				!currentProjectId ||
 				!attachment ||
-				!provider ||
+				(!provider && !fromProject) ||
 				acceptingStorageRef.current.size > 0
 			) {
 				return;
@@ -599,12 +629,20 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 						(previousBinding.providerId !== localId ||
 							previousBinding.storageProjectId !== attachment.storageProjectId)
 					) {
-						return; // Never replace an existing project's storage.
+						throw new Error(t('Disconnect from remote storage'));
 					}
-					const projectKey = await requestStorageProjectKey(
-						provider,
-						attachment.storageProjectId,
-					);
+					const storageKey = fromProject
+						? await storageSyncService.loadProjectOfferKey(
+								user.id,
+								currentProjectId,
+								offer.identity,
+							)
+						: provider &&
+							(await requestStorageProjectKey(
+								provider,
+								attachment.storageProjectId,
+							));
+					if (!storageKey) return;
 					if (!trusted && !existing) {
 						addConfig('storage', {
 							...offer.config,
@@ -626,7 +664,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 					await storageSyncService.storeSharedProjectKey(
 						user.id,
 						currentProjectId,
-						projectKey,
+						storageKey,
 					);
 					preferences.recordAccepted('storage', offer, localId, managed);
 					setStorageBindingRevision((revision) => revision + 1);
@@ -654,6 +692,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 		},
 		[
 			addConfig,
+			localConfigs,
 			removeConfig,
 			preferences.recordAccepted,
 			preferences.getOrigin,
@@ -663,6 +702,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 			provider,
 			user?.id,
 			currentProjectId,
+			projectKey,
 			storageUnlocked,
 			promptForPassword,
 			unlockStorage,
@@ -675,6 +715,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 		const matching = offers.find(
 			(offer) =>
 				offer.kind === 'storage' &&
+				offer.advertiserId !== projectKey &&
 				offer.status === 'new' &&
 				Boolean(
 					findTrustedSharedStorage(
@@ -690,6 +731,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 		accept,
 		storageUnlocked,
 		storageBinding,
+		projectKey,
 		storages.configs,
 		storages.disabledConfigs,
 		preferences.preferences,
@@ -711,8 +753,8 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 				if (
 					binding &&
 					binding.providerId === previous.localId &&
-					(!offer.storage ||
-						binding.storageProjectId === offer.storage.storageProjectId)
+					offer.storage &&
+					binding.storageProjectId === offer.storage.storageProjectId
 				) {
 					storageSyncService.disconnectProject(user.id, currentProjectId);
 					setStorageBindingRevision((revision) => revision + 1);
@@ -760,6 +802,7 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 			const decision = preferences.getDecision(offer.identity);
 			if (
 				offer.kind !== 'storage' &&
+				offer.advertiserId !== projectKey &&
 				decision?.decision === 'accepted' &&
 				decision.imported &&
 				decision.revision !== offer.revision
@@ -768,17 +811,23 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 				preferences.recordAccepted(offer.kind, offer, offer.toolId, true);
 			}
 		}
-	}, [offers, addConfig, preferences.getDecision, preferences.recordAccepted]);
+	}, [
+		offers,
+		addConfig,
+		preferences.getDecision,
+		preferences.recordAccepted,
+		projectKey,
+	]);
 
 	useEffect(() => {
 		for (const offer of offers) {
 			if (offer.status !== 'new') continue;
 			const notificationKey = `${offer.identity}:${offer.revision}`;
 			if (notifiedRef.current.has(notificationKey)) continue;
-			notifiedRef.current.add(notificationKey);
 
 			if (
 				storageUnlocked &&
+				offer.advertiserId !== projectKey &&
 				offer.kind === 'storage' &&
 				findTrustedSharedStorage(
 					offer,
@@ -792,45 +841,59 @@ export const SharedToolsProvider: React.FC<SharedToolsProviderProps> = ({
 			const sameIdConflict =
 				offer.kind !== 'storage' &&
 				offer.conflict.kind === 'same-id-different-config';
-			document.dispatchEvent(
+			const messageOptions = { owner: offer.ownerName, tool: offer.name };
+			const delivered = !document.dispatchEvent(
 				new CustomEvent('toast-notification', {
+					cancelable: true,
 					detail: {
 						type: 'info',
 						message:
 							offer.kind === 'agent'
-								? `${offer.ownerName} is sharing the agent ${offer.name}. It connects directly to their Chelys host.`
+								? t(
+										'{{owner}} is sharing the agent {{tool}}. It connects directly to their Chelys host.',
+										messageOptions,
+									)
 								: sameIdConflict
-									? `${offer.ownerName} shared ${offer.name}. A different local tool already uses this ID.`
+									? t(
+											'{{owner}} shared {{tool}}. A different local tool already uses this ID.',
+											messageOptions,
+										)
 									: sameName
-										? `${offer.ownerName} shared ${offer.name}. You already have a tool with this name.`
-										: `${offer.ownerName} is sharing ${offer.name}.`,
+										? t(
+												'{{owner}} shared {{tool}}. You already have a tool with this name.',
+												messageOptions,
+											)
+										: t('{{owner}} is sharing {{tool}}.', messageOptions),
 						operationId: `shared-tool:${offer.identity}`,
 						duration: 0,
 						actions: [
 							{
 								label: sameIdConflict
-									? 'Replace mine'
+									? t('Replace mine')
 									: sameName ||
 											(offer.kind === 'storage' &&
 												offer.conflict.kind !== 'none')
-										? 'Add shared'
-										: 'Use',
+										? t('Add shared')
+										: t('Use'),
 								variant: 'primary',
 								onClick: () => accept(offer),
 							},
 							{
-								label: sameIdConflict || sameName ? 'Keep mine' : 'Ignore',
+								label:
+									sameIdConflict || sameName ? t('Keep mine') : t('Ignore'),
 								onClick: () => ignore(offer),
 							},
 						],
 					},
 				}),
 			);
+			if (delivered) notifiedRef.current.add(notificationKey);
 		}
 	}, [
 		offers,
 		accept,
 		ignore,
+		projectKey,
 		storageUnlocked,
 		storages.configs,
 		storages.disabledConfigs,

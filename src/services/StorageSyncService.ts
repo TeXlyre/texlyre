@@ -134,6 +134,51 @@ export class StorageSyncService extends StorageSnapshotReconciliation {
 	): Promise<void> {
 		const binding = this.getProjectBinding(userId, projectId);
 		if (!binding) throw new Error('Project is not attached to shared storage');
+		await this.storeStorageProjectKey(userId, binding, rawKey);
+	}
+
+	async storeProjectOfferKey(
+		userId: string,
+		projectId: string,
+		identity: string,
+		rawKey: Uint8Array,
+	): Promise<void> {
+		await this.storeStorageProjectKey(
+			userId,
+			{
+				providerId: `project-offer:${projectId}`,
+				storageProjectId: identity,
+				enabled: true,
+			},
+			rawKey,
+		);
+	}
+
+	async loadProjectOfferKey(
+		userId: string,
+		projectId: string,
+		identity: string,
+	): Promise<Uint8Array> {
+		const wrappingKey = this.getWrappingKey();
+		if (!wrappingKey) throw new Error('Storage credentials are not unlocked');
+		const key = await this.loadSharedProjectKey(
+			userId,
+			{
+				providerId: `project-offer:${projectId}`,
+				storageProjectId: identity,
+				enabled: true,
+			},
+			wrappingKey,
+		);
+		if (!key) throw new Error('Project storage key is unavailable');
+		return exportProjectStorageKey(key);
+	}
+
+	private async storeStorageProjectKey(
+		userId: string,
+		binding: ProjectStorageBinding,
+		rawKey: Uint8Array,
+	): Promise<void> {
 		const wrappingKey = this.getWrappingKey();
 		if (!wrappingKey) throw new Error('Storage credentials are not unlocked');
 
@@ -160,6 +205,15 @@ export class StorageSyncService extends StorageSnapshotReconciliation {
 		) {
 			throw new Error('Storage sharing is not enabled for this project');
 		}
+		return this.exportBoundProjectKey(userId, projectId);
+	}
+
+	async exportBoundProjectKey(
+		userId: string,
+		projectId: string,
+	): Promise<Uint8Array> {
+		const binding = this.getProjectBinding(userId, projectId);
+		if (!binding?.enabled) throw new Error('Project storage is not enabled');
 		const wrappingKey = this.getWrappingKey();
 		if (!wrappingKey) throw new Error('Storage credentials are not unlocked');
 

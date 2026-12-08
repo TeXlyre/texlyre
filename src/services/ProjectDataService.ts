@@ -51,7 +51,10 @@ export class ProjectDataService {
 		if (projectIds && projectIds.length > 0) {
 			projects = [];
 			for (const projectId of projectIds) {
-				const specificProject = await authService.getProjectById(projectId);
+				const specificProject = await authService.getProjectById(
+					projectId,
+					userId,
+				);
 				if (!specificProject) {
 					moduleLog.warn(`Project ${projectId} not found, skipping`);
 					continue;
@@ -252,6 +255,8 @@ export class ProjectDataService {
 				projectData.metadata.name,
 				projectData.metadata.description,
 				projectData.metadata.type,
+				projectData.metadata.group,
+				projectData.metadata.compilerId,
 			);
 		}
 
@@ -269,6 +274,7 @@ export class ProjectDataService {
 		projectDescription?: string,
 		projectType?: ProjectType,
 		projectGroup?: ProjectGroup,
+		compilerId?: string,
 	): Promise<void> {
 		const dbName = `texlyre-project-${projectId}`;
 		const metadataCollection = `${dbName}-yjs_metadata`;
@@ -310,6 +316,7 @@ export class ProjectDataService {
 				projectDescription,
 				projectType,
 				projectGroup,
+				compilerId,
 			);
 
 			moduleLog.info(
@@ -370,6 +377,7 @@ export class ProjectDataService {
 		projectDescription?: string,
 		projectType?: ProjectType,
 		projectGroup?: ProjectGroup,
+		compilerId?: string,
 	): Promise<void> {
 		return new Promise<void>((resolve, reject) => {
 			try {
@@ -401,6 +409,7 @@ export class ProjectDataService {
 								description: projectDescription,
 								type: projectType || 'latex',
 								group: projectGroup,
+								compilerId,
 							});
 						}
 					});

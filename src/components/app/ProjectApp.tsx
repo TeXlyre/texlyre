@@ -27,6 +27,7 @@ import {
 } from '../../utils/urlUtils';
 import BackupDiscoveryModal from '../backup/BackupDiscoveryModal';
 import BackupStatusIndicator from '../backup/BackupStatusIndicator';
+import CollaboratorAvatars from '../common/CollaboratorAvatars';
 import Modal from '../common/Modal';
 import ResizablePanel from '../common/ResizablePanel';
 import ExportAccountModal from '../profile/ExportAccountModal';
@@ -1124,6 +1125,7 @@ const ProjectApp: React.FC<ProjectManagerProps> = ({
 					<a href='https://texlyre.org' target='_blank' rel='noreferrer'>
 						<img src={texlyreLogo} className='logo' alt={t('TeXlyre logo')} />
 					</a>
+					<CollaboratorAvatars accountUserId={user?.id} maxVisible={2} />
 				</div>
 
 				<div className='header-right scroll-x ui-actions' ref={headerRightRef}>

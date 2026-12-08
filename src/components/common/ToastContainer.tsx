@@ -1,6 +1,6 @@
 // src/components/common/ToastContainer.tsx
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import type {
 	NotificationType,
@@ -27,8 +27,9 @@ function getDefaultDuration(type: NotificationType): number {
 const ToastContainer: React.FC = () => {
 	const [notifications, setNotifications] = useState<ToastNotification[]>([]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const handleToastEvent = (event: CustomEvent<ToastEventDetail>) => {
+			event.preventDefault();
 			const { type, message, operationId, duration, data, actions } =
 				event.detail;
 
@@ -85,9 +86,21 @@ const ToastContainer: React.FC = () => {
 
 	if (notifications.length === 0) return null;
 
+	const pending = notifications.filter(
+		(notification) =>
+			notification.duration === 0 && notification.actions?.length,
+	);
+	const transient = notifications.filter(
+		(notification) => !pending.includes(notification),
+	);
+	const visible = [
+		...pending.slice(0, transient.length ? 4 : 5),
+		...transient.slice(-Math.max(1, 5 - pending.length)),
+	];
+
 	return (
 		<div className='toast-container'>
-			{notifications.slice(-5).map((notification) => (
+			{visible.map((notification) => (
 				<Toast
 					key={notification.id}
 					notification={notification}

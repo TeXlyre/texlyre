@@ -302,11 +302,13 @@ const RemoteStorageStatusIndicator: React.FC<
 		} catch (error) {
 			moduleLog.warn('Manual remote storage sync failed:', error);
 			setStatus('error');
-			setErrorMessage(error instanceof Error ? error.message : String(error));
+			const message =
+				error instanceof Error ? error.message || error.name : String(error);
+			setErrorMessage(message);
 			notify(
 				'error',
 				t('Remote storage sync failed: {message}', {
-					message: error instanceof Error ? error.message : String(error),
+					message,
 				}),
 			);
 		} finally {

@@ -46,6 +46,7 @@ const CollabStatusIndicatorContent: React.FC<CollabStatusIndicatorProps> = ({
 	const dropdownRef = useRef<HTMLDivElement>(null);
 
 	const showOffline = isCollabOfflineMode || !isCollabConnected;
+	const toolsAvailable = sharedTools.offers.length > 0;
 
 	useEffect(() => {
 		const handleClickOutside = (event: MouseEvent) => {
@@ -106,6 +107,8 @@ const CollabStatusIndicatorContent: React.FC<CollabStatusIndicatorProps> = ({
 		return '';
 	};
 
+	if (isOfflineMode && !toolsAvailable) return null;
+
 	return (
 		<>
 			<div
@@ -155,14 +158,14 @@ const CollabStatusIndicatorContent: React.FC<CollabStatusIndicatorProps> = ({
 							setIsDropdownOpen(!isDropdownOpen);
 						}}
 						title={t('Collaboration Options')}
-						disabled={showOffline}
+						disabled={showOffline && !toolsAvailable}
 					>
 						<ChevronDownIcon />
 					</button>
 				</div>
 
 				<PositionedDropdown
-					isOpen={isDropdownOpen && !showOffline}
+					isOpen={isDropdownOpen && (!showOffline || toolsAvailable)}
 					triggerElement={
 						dropdownRef.current?.querySelector(
 							'.collab-button-group',

@@ -14,7 +14,11 @@ import type {
 import type { FileNode } from '../../types/files';
 import type { YjsDocUrl } from '../../types/yjs';
 import { gotoEditor } from '../../utils/editorNavigator';
-import { buildUrlWithFragments, parseUrlFragments } from '../../utils/urlUtils';
+import {
+	buildUrlWithFragments,
+	parseUrlFragments,
+	replaceHash,
+} from '../../utils/urlUtils';
 import { useAuth } from '../useAuth';
 import { useEditorTabs } from '../useEditorTabs';
 import { useFileTree } from '../useFileTree';
@@ -130,7 +134,7 @@ export const useEditorNavigation = ({
 	const openDocumentById = useCallback(
 		(docId: string, view: 'documents' | 'files', preserveView = false) => {
 			const document = documents.find((doc) => doc.id === docId);
-			if (!document) return;
+			if (!document) return false;
 
 			lastOpenedDocIdRef.current = docId;
 			lastOpenedFilePathRef.current =
@@ -148,15 +152,20 @@ export const useEditorNavigation = ({
 				setLinkedFileInfo(linkedFile);
 				setLinkedDocumentId(docId);
 				setOutputForFileName(linkedFile.fileName);
-				if (view === 'files' && !preserveView) selectFileInExplorer(linkedFile);
+				if (view === 'files') {
+					selectFile(linkedFile.fileId);
+					if (!preserveView) selectFileInExplorer(linkedFile);
+				}
 			} else {
 				setLinkedFileInfo({});
 				setLinkedDocumentId(null);
 				setOutputForFileName(undefined);
 			}
+			return true;
 		},
 		[
 			documents,
+			selectFile,
 			onSelectDocument,
 			setOutputForFileName,
 			createTabForDocument,
@@ -165,13 +174,8 @@ export const useEditorNavigation = ({
 	);
 
 	const handleFileSelect = useCallback(
-		async (
-			file: FileNode,
-			loadedContent: string | ArrayBuffer,
-			isBinary = false,
-		) => {
+		(file: FileNode, loadedContent: string | ArrayBuffer, isBinary = false) => {
 			flushSync(() => setIsFileLoading(true));
-			selectFile(file.id);
 
 			isViewerHandledRef.current = !!pluginRegistry.getViewerForFile(
 				file.name,
@@ -179,6 +183,7 @@ export const useEditorNavigation = ({
 			);
 
 			flushSync(() => {
+				selectFile(file.id);
 				setLoadedFile({ fileId: file.id, content: loadedContent });
 				setFileName(file.name);
 				setMimeType(file.mimeType);
@@ -207,9 +212,19 @@ export const useEditorNavigation = ({
 	);
 
 	const openFileByNode = useCallback(
-		async (file: FileNode, preserveView = false) => {
-			const loadedContent = await getFileContent(file.id);
-			if (!loadedContent) return;
+		(file: FileNode, preserveView = false) => {
+			if (file.type !== 'file' || file.isDeleted) return false;
+			if (file.documentId) {
+				docToFileMapRef.current.set(file.documentId, {
+					fileName: file.name,
+					filePath: file.path,
+					fileId: file.id,
+					mimeType: file.mimeType,
+				});
+				return openDocumentById(file.documentId, 'files', preserveView);
+			}
+
+			if (file.content === undefined) return false;
 
 			lastOpenedFilePathRef.current = file.path;
 			lastOpenedDocIdRef.current = null;
@@ -219,9 +234,10 @@ export const useEditorNavigation = ({
 				selectFileInExplorer(file);
 			}
 
-			await handleFileSelect(file, loadedContent, file.isBinary || false);
+			handleFileSelect(file, file.content, file.isBinary || false);
+			return true;
 		},
-		[getFileContent, handleFileSelect, selectFileInExplorer],
+		[openDocumentById, handleFileSelect, selectFileInExplorer],
 	);
 
 	const updateProjectLastOpened = useCallback(
@@ -276,18 +292,13 @@ export const useEditorNavigation = ({
 	const handleUserFileSelect = useCallback(
 		async (fileId: string) => {
 			const file = await getFile(fileId);
-			if (!file) return;
+			if (!file || file.isDeleted) return;
 
-			if (file.documentId) {
-				openDocumentById(file.documentId, 'files');
+			if (openFileByNode(file) || file.documentId) {
 				pushEditorRoute(file.documentId, file.path);
-				return;
 			}
-
-			await openFileByNode(file);
-			pushEditorRoute(undefined, file.path);
 		},
-		[getFile, openDocumentById, openFileByNode, pushEditorRoute],
+		[getFile, openFileByNode, pushEditorRoute],
 	);
 
 	const handleDocumentSelect = useCallback(
@@ -324,16 +335,11 @@ export const useEditorNavigation = ({
 
 			if (targetTab.type === 'file' && targetTab.fileId) {
 				const file = await getFile(targetTab.fileId);
-				if (!file) return;
+				if (!file || file.isDeleted) return;
 
-				if (file.documentId) {
-					openDocumentById(file.documentId, 'files');
+				if (openFileByNode(file) || file.documentId) {
 					pushEditorRoute(file.documentId, file.path);
-					return;
 				}
-
-				await openFileByNode(file);
-				pushEditorRoute(undefined, file.path);
 			}
 		},
 		[tabs, getFile, openDocumentById, openFileByNode, pushEditorRoute],
@@ -364,7 +370,7 @@ export const useEditorNavigation = ({
 			if (!file) return;
 
 			if (file.documentId) {
-				openDocumentById(file.documentId, 'files', true);
+				if (!openFileByNode(file, true)) return;
 				gotoEditor(
 					{ kind: 'document', documentId: file.documentId },
 					{ line, column },
@@ -373,7 +379,7 @@ export const useEditorNavigation = ({
 				return;
 			}
 
-			await openFileByNode(file, true);
+			if (!openFileByNode(file, true)) return;
 			gotoEditor(
 				{ kind: 'file', fileId: file.id },
 				{ line, column },
@@ -462,15 +468,10 @@ export const useEditorNavigation = ({
 			if (!filePath || !fileId) return;
 
 			const file = await getFile(fileId);
-			if (!file) return;
-			if (file.documentId) {
-				openDocumentById(file.documentId, 'files');
+			if (!file || file.isDeleted) return;
+			if (openFileByNode(file) || file.documentId) {
 				pushEditorRoute(file.documentId, file.path);
-				return;
 			}
-
-			await openFileByNode(file);
-			pushEditorRoute(undefined, file.path);
 		};
 
 		const handleNavigateToCompiledFile = async (event: Event) => {
@@ -480,14 +481,9 @@ export const useEditorNavigation = ({
 			const targetFile = await fileStoreService.getFileByPath(filePath);
 			if (!targetFile || targetFile.type !== 'file') return;
 
-			if (targetFile.documentId) {
-				openDocumentById(targetFile.documentId, 'files');
+			if (openFileByNode(targetFile) || targetFile.documentId) {
 				pushEditorRoute(targetFile.documentId, targetFile.path);
-				return;
 			}
-
-			await openFileByNode(targetFile);
-			pushEditorRoute(undefined, targetFile.path);
 		};
 
 		document.addEventListener(
@@ -509,7 +505,7 @@ export const useEditorNavigation = ({
 				handleNavigateToCompiledFile,
 			);
 		};
-	}, [getFile, openDocumentById, openFileByNode, pushEditorRoute]);
+	}, [getFile, openFileByNode, pushEditorRoute]);
 
 	useEffect(() => {
 		if (!selectedFileId || !isEditingFile) return;
@@ -567,6 +563,10 @@ export const useEditorNavigation = ({
 		}
 	}, [selectedDocId, isEditingFile, docToFileMapReady, setOutputForFileName]);
 
+	const targetDocumentAvailable = documents.some(
+		(doc) => doc.id === targetDocId,
+	);
+
 	/* biome-ignore lint/correctness/useExhaustiveDependencies: Bootstrap effect intentionally reacts only to URL-derived targets; openDocumentById identity changes (driven by tabs/documents churn) are not relevant triggers. */
 	useEffect(() => {
 		if (!docToFileMapReady) return;
@@ -579,9 +579,11 @@ export const useEditorNavigation = ({
 			return;
 		}
 
-		openDocumentById(targetDocId, targetFilePath ? 'files' : 'documents');
+		if (targetDocumentAvailable) {
+			openDocumentById(targetDocId, targetFilePath ? 'files' : 'documents');
+		}
 		setBootstrapResolved(true);
-	}, [targetDocId, targetFilePath, docToFileMapReady]);
+	}, [targetDocId, targetFilePath, docToFileMapReady, targetDocumentAvailable]);
 
 	/* biome-ignore lint/correctness/useExhaustiveDependencies: Bootstrap effect intentionally reacts only to URL-derived targets; fileTree identity and openFileByNode identity changes are not relevant triggers (fileTree.length is observed as a "files have arrived" signal). */
 	useEffect(() => {
@@ -597,18 +599,28 @@ export const useEditorNavigation = ({
 			return;
 		}
 
+		let cancelled = false;
 		const navigate = async () => {
 			const targetFile = await fileStoreService.getFileByPath(targetFilePath);
+			if (cancelled) return;
 			if (!targetFile || targetFile.type !== 'file') {
 				setBootstrapResolved(true);
 				return;
 			}
-			await openFileByNode(targetFile);
+			openFileByNode(targetFile);
+			if (targetFile.documentId) {
+				replaceHash(
+					buildUrlWithFragments(docUrl, targetFile.documentId, targetFile.path),
+				);
+			}
 			setBootstrapResolved(true);
 		};
 
 		void navigate();
-	}, [targetDocId, targetFilePath, docToFileMapReady, fileTree.length]);
+		return () => {
+			cancelled = true;
+		};
+	}, [targetDocId, targetFilePath, docToFileMapReady, fileTree.length, docUrl]);
 
 	useEffect(() => {
 		const handleDocumentLinked = (event: Event) => {

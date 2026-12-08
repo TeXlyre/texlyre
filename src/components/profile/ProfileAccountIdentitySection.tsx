@@ -160,6 +160,9 @@ const ProfileAccountIdentitySection: React.FC<
 					onChange={(e) => setEmail(e.target.value)}
 					disabled={isSubmitting}
 				/>
+				<span className='ui-note'>
+					{t('Email is visible to project collaborators.')}
+				</span>
 			</div>
 
 			<div className='color-picker-group'>

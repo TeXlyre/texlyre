@@ -68,6 +68,8 @@ export function parseStoredList(value: unknown): unknown[] {
 interface StoredTypesetterConfig {
 	id?: unknown;
 	configId?: unknown;
+	transportId?: unknown;
+	compileTimeoutMs?: unknown;
 	name?: unknown;
 	enabled?: unknown;
 	icon?: unknown;
@@ -423,6 +425,14 @@ export function normalizeTypesetterConfig(
 
 	return {
 		id,
+		...(typeof config.transportId === 'string' && config.transportId.trim()
+			? { transportId: config.transportId }
+			: {}),
+		...(typeof config.compileTimeoutMs === 'number' &&
+		Number.isFinite(config.compileTimeoutMs) &&
+		config.compileTimeoutMs > 0
+			? { compileTimeoutMs: config.compileTimeoutMs }
+			: {}),
 		name:
 			typeof config.name === 'string' && config.name.trim()
 				? config.name
@@ -554,6 +564,9 @@ export function normalizeLspConfig(value: unknown): LSPConfigBlock | null {
 
 	return {
 		id,
+		...(typeof value.transportId === 'string' && value.transportId.trim()
+			? { transportId: value.transportId }
+			: {}),
 		name:
 			typeof value.name === 'string' && value.name.trim()
 				? value.name
@@ -588,6 +601,9 @@ export function normalizeAcpConfig(value: unknown): ACPServerConfig | null {
 
 	return {
 		id: value.id,
+		...(typeof value.transportId === 'string' && value.transportId.trim()
+			? { transportId: value.transportId }
+			: {}),
 		name:
 			typeof value.name === 'string' && value.name.trim()
 				? value.name

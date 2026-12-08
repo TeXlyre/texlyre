@@ -27,11 +27,7 @@ import {
 	summarizeDirectory,
 	validateFileName,
 } from '../../utils/fileUtils';
-import {
-	buildUrlWithFragments,
-	parseUrlFragments,
-	pushHash,
-} from '../../utils/urlUtils';
+import { buildUrlWithFragments, parseUrlFragments } from '../../utils/urlUtils';
 import { workspaceService } from '../../services/WorkspaceService';
 import { stripAnnotations } from '../../utils/fileCommentUtils';
 import {
@@ -87,11 +83,7 @@ const applyContentMetadata = (
 };
 
 interface FileExplorerProps {
-	onFileSelect: (
-		fileId: string,
-		content: string | ArrayBuffer,
-		isBinary?: boolean,
-	) => void;
+	onFileSelect: (fileId: string) => Promise<void>;
 	initialSelectedFile?: string;
 	initialExpandedPaths?: string[];
 	currentProjectId?: string | null;
@@ -554,21 +546,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
 				const newFile = findFileByPath(updatedFileTree, newFilePath);
 
 				if (newFile) {
-					selectFile(newFile.id);
-					const content = await getFileContent(newFile.id);
-					if (content) {
-						onFileSelect(newFile.id, content, newFile.isBinary || false);
-
-						const currentFragment = parseUrlFragments(
-							window.location.hash.substring(1),
-						);
-						const newUrl = buildUrlWithFragments(
-							currentFragment.yjsUrl,
-							undefined,
-							newFile.path,
-						);
-						pushHash(newUrl);
-					}
+					await onFileSelect(newFile.id);
 				} else {
 					moduleLog.warn('Could not find newly created file:', newFilePath);
 				}
@@ -598,11 +576,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
 	const handleFileSelect = async (node: FileNode) => {
 		if (node.type !== 'file') return;
 
-		selectFile(node.id);
-		const content = await getFileContent(node.id);
-		if (content) {
-			onFileSelect(node.id, content, node.isBinary);
-		}
+		await onFileSelect(node.id);
 	};
 
 	const toggleFolder = (folderId: string) => {

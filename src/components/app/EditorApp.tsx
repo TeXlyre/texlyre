@@ -841,13 +841,14 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 							>
 								<EditIcon />
 							</button>
-							{provider?.awareness && (
+							{(provider?.awareness || user?.id) && (
 								<div
 									className='project-awareness'
 									onClick={(event) => event.stopPropagation()}
 								>
 									<CollaboratorAvatars
-										awareness={provider.awareness}
+										awareness={provider?.awareness}
+										accountUserId={user?.id}
 										excludeLocal
 										maxVisible={2}
 									/>
@@ -876,12 +877,10 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 							isInEditor={true}
 						/>
 					)}
-					{!isOfflineMode && (
-						<CollabStatusIndicator
-							className='header-collab-status'
-							docUrl={docUrl}
-						/>
-					)}
+					<CollabStatusIndicator
+						className='header-collab-status'
+						docUrl={docUrl}
+					/>
 					<SettingsButton className='header-settings-button' />
 					<UserDropdown
 						username={user?.username || ''}
@@ -1034,7 +1033,6 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 					isInEditor={true}
 				/>
 			)}
-			<ToastContainer />
 		</div>
 	);
 };
@@ -1069,6 +1067,7 @@ const EditorApp: React.FC<EditorAppProps> = (props) => {
 											<SharedToolsProvider docUrl={props.docUrl}>
 												<AgentSessionProvider>
 													<EditorAppView {...props} />
+													<ToastContainer />
 													<AgentPermissionModal />
 												</AgentSessionProvider>
 											</SharedToolsProvider>

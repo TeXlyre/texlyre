@@ -12,6 +12,7 @@ import {
 import { useSettings } from '../hooks/useSettings';
 import { useStorageConfig } from '../hooks/useStorageConfig';
 import type {
+	ObservedSharedTool,
 	SharedToolAdvertisement,
 	SharedToolDecision,
 	SharedToolKind,
@@ -51,6 +52,7 @@ interface SharedToolPreferencesContextType {
 		imported: boolean,
 	) => void;
 	recordIgnored: (identity: string, revision: string) => void;
+	setProjectOffers: (projectKey: string, offers: ObservedSharedTool[]) => void;
 	detachLocalTool: (kind: SharedToolKind, id: string) => void;
 }
 
@@ -104,6 +106,16 @@ export const SharedToolPreferencesProvider: React.FC<
 			updateSetting(SHARED_TOOL_PREFERENCES_SETTING, next);
 		},
 		[updateSetting],
+	);
+
+	const setProjectOffers = useCallback(
+		(projectKey: string, offers: ObservedSharedTool[]) => {
+			commit((current) => ({
+				...current,
+				projectOffers: { ...current.projectOffers, [projectKey]: offers },
+			}));
+		},
+		[commit],
 	);
 
 	const setSharedWithAll = useCallback(
@@ -284,6 +296,7 @@ export const SharedToolPreferencesProvider: React.FC<
 			getDecision: (identity) => preferences.decisions[identity],
 			recordAccepted,
 			recordIgnored,
+			setProjectOffers,
 			detachLocalTool,
 		}),
 		[
@@ -293,6 +306,7 @@ export const SharedToolPreferencesProvider: React.FC<
 			setAgentSharedInProject,
 			recordAccepted,
 			recordIgnored,
+			setProjectOffers,
 			detachLocalTool,
 		],
 	);

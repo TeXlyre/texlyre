@@ -140,11 +140,9 @@ const SharedToolsModal: React.FC<SharedToolsModalProps> = ({
 				data-padding='md'
 				data-surface='secondary'
 			>
-				<h4>{t('From collaborators')}</h4>
+				<h4>{t('From collaborators and project')}</h4>
 				{offers.length === 0 ? (
-					<p className='ui-note'>
-						{t('No collaborators are currently sharing tools.')}
-					</p>
+					<p className='ui-note'>{t('No shared tools available.')}</p>
 				) : (
 					<div className='ui-list' data-gap='sm'>
 						{offers.map((offer) => (
@@ -162,7 +160,7 @@ const SharedToolsModal: React.FC<SharedToolsModalProps> = ({
 									<span className='ui-note'>
 										{offer.ownerName}
 										{offer.advertiserId !== offer.ownerId
-											? ` · ${t('via')} ${offer.advertiserName}`
+											? ` · ${t('via')} ${offer.advertiserName === 'Project' ? t('Project') : offer.advertiserName}`
 											: ''}
 										{' · '}
 										{sharedToolKindLabel(offer.kind)}

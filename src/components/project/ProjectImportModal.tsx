@@ -3,6 +3,7 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 
 import { t } from '@/i18n';
+import { useProjectRemoteServices } from '../../hooks/useProjectRemoteServices';
 import {
 	type ImportOptions,
 	type ImportableProject,
@@ -52,6 +53,10 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 		'skip' | 'overwrite' | 'create-new'
 	>('create-new');
 	const [makeCollaborator, setMakeCollaborator] = useState(true);
+	const [importRemoteServices, setImportRemoteServices] = useState(false);
+	const { importRemoteServices: saveRemoteServices } =
+		useProjectRemoteServices();
+	const remoteServiceCount = availableProjects[0]?.remoteServiceCount ?? 0;
 	const [error, setError] = useState<string | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [selectedZipFile, setSelectedZipFile] = useState<File | null>(null);
@@ -169,8 +174,12 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 			setError(null);
 
 			setSelectedZipFile(file);
+			setImportRemoteServices(false);
 
 			const projects = await projectImportService.scanZipFile(file);
+			setImportRemoteServices(
+				projects.some((project) => (project.remoteServiceCount ?? 0) > 0),
+			);
 			setAvailableProjects(projects);
 			setImportSource('zip');
 			setSelectedProjects(new Set());
@@ -213,6 +222,9 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 			const options: ImportOptions = {
 				makeCollaborator,
 				conflictResolution,
+				importRemoteServices: importRemoteServices
+					? saveRemoteServices
+					: undefined,
 			};
 
 			if (importSource !== 'zip') {
@@ -239,7 +251,7 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 			if (result.imported.length > 0) {
 				document.dispatchEvent(new CustomEvent('projects-imported'));
 				onProjectsImported();
-				onClose();
+				if (!result.errors.length) onClose();
 			}
 		} catch (error) {
 			setError(error instanceof Error ? error.message : t('Import failed'));
@@ -253,6 +265,7 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 		setAvailableProjects([]);
 		setSelectedProjects(new Set());
 		setSelectedZipFile(null);
+		setImportRemoteServices(false);
 		setError(null);
 		setIsScanning(false);
 		setIsImporting(false);
@@ -458,6 +471,27 @@ const ProjectImportModal: React.FC<ProjectImportModalProps> = ({
 										{t('Import as collaborator (preserve original ownership)')}
 									</label>
 								</div>
+								{remoteServiceCount > 0 && (
+									<div className='ui-field'>
+										<label className='checkbox-control'>
+											<input
+												type='checkbox'
+												checked={importRemoteServices}
+												disabled={isImporting}
+												onChange={(e) =>
+													setImportRemoteServices(e.target.checked)
+												}
+											/>
+											{t('Import remote service configurations')} (
+											{remoteServiceCount})
+										</label>
+										<p className='ui-note'>
+											{t(
+												'Remote services will be offered when you open the project. Choose which to use or ignore.',
+											)}
+										</p>
+									</div>
+								)}
 							</div>
 
 							<div className='ui-list' data-scroll='medium'>

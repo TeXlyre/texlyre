@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { t } from '@/i18n';
 import { useAuth } from '../../hooks/useAuth';
+import { useProjectRemoteServices } from '../../hooks/useProjectRemoteServices';
 import { fileHandlerService } from '../../services/FileHandlerService';
 import { fileStoreService } from '../../services/FileStoreService';
 import { projectImportService } from '../../services/ProjectImportService';
@@ -38,6 +39,7 @@ const ShareTargetModal: React.FC<ShareTargetModalProps> = ({
 	onOpenProject,
 }) => {
 	const { createProject, getProjects } = useAuth();
+	const { importRemoteServices } = useProjectRemoteServices();
 	const [mode, setMode] = useState<'choose' | 'existing' | 'new'>('choose');
 	const [projects, setProjects] = useState<Project[]>([]);
 	const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -154,7 +156,11 @@ const ShareTargetModal: React.FC<ShareTargetModalProps> = ({
 					const result = await projectImportService.importFromZip(
 						zipFile,
 						scanned.map((p) => p.id),
-						{ conflictResolution: 'create-new', makeCollaborator: false },
+						{
+							conflictResolution: 'create-new',
+							makeCollaborator: false,
+							importRemoteServices,
+						},
 					);
 					if (result.imported.length > 0) {
 						const importedProjectId = result.imported[0];
