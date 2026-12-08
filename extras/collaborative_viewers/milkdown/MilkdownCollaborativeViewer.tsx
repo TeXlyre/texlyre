@@ -508,6 +508,7 @@ const MilkdownCollaborativeViewer: React.FC<CollaborativeViewerProps> = ({
 							markdown={markdown}
 							editable={true}
 							onChange={handleVisualChange}
+							onSave={fileId && !isSaving ? handleSave : undefined}
 							onReady={handleVisualReady}
 							plugins={milkdownPlugins}
 							showToolbar={showToolbar}

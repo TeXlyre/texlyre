@@ -252,19 +252,6 @@ const MilkdownViewer: React.FC<ViewerProps> = ({
 	};
 
 	useEffect(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.ctrlKey && event.key === 's' && viewMode === 'visual') {
-				event.preventDefault();
-				handleSave();
-			}
-		};
-
-		document.addEventListener('keydown', handleKeyDown);
-
-		return () => document.removeEventListener('keydown', handleKeyDown);
-	}, [viewMode, handleSave]);
-
-	useEffect(() => {
 		if (!fileId) return;
 
 		const saveFileId = fileId;
@@ -397,6 +384,7 @@ const MilkdownViewer: React.FC<ViewerProps> = ({
 							markdown={markdown}
 							editable={true}
 							onChange={handleChange}
+							onSave={fileId && !isSaving ? handleSave : undefined}
 							plugins={milkdownPlugins}
 							syncExternalChanges={true}
 							showToolbar={showToolbar}
