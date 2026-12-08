@@ -11,6 +11,11 @@ import {
 	ZipTarget,
 } from './WriteTargetService';
 import { generateYjsProjectId } from '../utils/urlUtils';
+import {
+	PROJECT_REMOTE_SERVICES_PATH,
+	normalizeProjectRemoteServices,
+	type ProjectRemoteService,
+} from '../utils/projectToolConfigUtils';
 
 const moduleLog = createNamedLogger('ProjectImportService');
 
@@ -22,11 +27,16 @@ export interface ImportableProject {
 	lastModified: number;
 	source: 'backup' | 'zip' | 'directory';
 	sourcePath?: string;
+	remoteServiceCount?: number;
 }
 
 export interface ImportOptions {
 	makeCollaborator?: boolean;
 	conflictResolution?: 'skip' | 'overwrite' | 'create-new';
+	importRemoteServices?: (
+		services: ProjectRemoteService[],
+		projects: ReadonlyMap<string, string>,
+	) => Promise<void>;
 }
 
 export interface ImportResult {
@@ -100,6 +110,28 @@ class ProjectImportService {
 		return importableProjects;
 	}
 
+	private async readRemoteServices(
+		adapter: ZipTarget,
+		data: { manifest: { mode?: string } },
+	): Promise<ProjectRemoteService[]> {
+		if (
+			data.manifest?.mode !== 'export' ||
+			(await adapter.exists('account.json')) ||
+			(await adapter.exists('userdata.json'))
+		)
+			return [];
+		try {
+			if (!(await adapter.exists(PROJECT_REMOTE_SERVICES_PATH))) return [];
+			const raw = await adapter.readFile(PROJECT_REMOTE_SERVICES_PATH);
+			const text =
+				typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+			return normalizeProjectRemoteServices(JSON.parse(text)).services;
+		} catch (error) {
+			moduleLog.warn('Could not read remote service configurations:', error);
+			return [];
+		}
+	}
+
 	async scanZipFile(file: File): Promise<ImportableProject[]> {
 		const importableProjects: ImportableProject[] = [];
 
@@ -118,6 +150,10 @@ class ProjectImportService {
 				return [];
 			}
 
+			const remoteServiceCount = (
+				await this.readRemoteServices(zipAdapter, data)
+			).length;
+
 			for (const project of data.projects) {
 				importableProjects.push({
 					id: project.id,
@@ -128,6 +164,7 @@ class ProjectImportService {
 						project.lastSync || project.exportedAt || project.updatedAt,
 					source: 'zip',
 					sourcePath: file.name,
+					remoteServiceCount,
 				});
 			}
 		} catch (error) {
@@ -175,7 +212,21 @@ class ProjectImportService {
 			const data =
 				await this.fileSystemManager.readUnifiedStructure(zipAdapter);
 
-			await this.processImport(data, projectIds, options, result);
+			const services = options.importRemoteServices
+				? await this.readRemoteServices(zipAdapter, data)
+				: [];
+			const importedProjects = new Map<string, string>();
+			await this.processImport(
+				data,
+				projectIds,
+				options,
+				result,
+				services,
+				importedProjects,
+			);
+			if (services.length && importedProjects.size) {
+				await options.importRemoteServices?.(services, importedProjects);
+			}
 		} catch (error) {
 			moduleLog.error('Error importing from zip:', error);
 			projectIds.forEach((id) => {
@@ -194,6 +245,8 @@ class ProjectImportService {
 		projectIds: string[],
 		options: ImportOptions,
 		result: ImportResult,
+		services: ProjectRemoteService[] = [],
+		importedProjects?: Map<string, string>,
 	): Promise<void> {
 		const currentUser = authService.getCurrentUser();
 		if (!currentUser) throw new Error(t('No authenticated user'));
@@ -216,6 +269,13 @@ class ProjectImportService {
 					continue;
 				}
 
+				const compiler = services.find(
+					(service) =>
+						service.kind === 'typesetter' &&
+						service.config.id === projectMetadata.compilerId,
+				);
+				const compilerId =
+					compiler?.origin?.toolId ?? projectMetadata.compilerId;
 				let finalProjectId = projectId;
 				let finalProjectName = projectMetadata.name;
 				let finalDocUrl = projectMetadata.docUrl;
@@ -249,6 +309,7 @@ class ProjectImportService {
 						description: projectMetadata.description,
 						type: projectMetadata.type || 'latex',
 						group: projectMetadata.group,
+						compilerId,
 						docUrl: finalDocUrl,
 						tags: projectMetadata.tags || [],
 						isFavorite: false,
@@ -266,6 +327,7 @@ class ProjectImportService {
 				if (projectDataToImport) {
 					const updatedMetadata = {
 						...projectDataToImport.metadata,
+						compilerId,
 						id: finalProjectId,
 						name: finalProjectName,
 						docUrl: finalDocUrl,
@@ -280,6 +342,7 @@ class ProjectImportService {
 				}
 
 				result.imported.push(projectId);
+				importedProjects?.set(projectId, finalProjectId);
 			} catch (error) {
 				result.errors.push({
 					projectId,
@@ -303,7 +366,7 @@ class ProjectImportService {
 			},
 			account: null,
 			projects: [metadata],
-			projectData: new Map([[projectId, projectData]]),
+			projectData: new Map([[projectId, { ...projectData, metadata }]]),
 		};
 
 		await this.dataSerializer.deserializeToIndexedDB(
@@ -337,6 +400,7 @@ class ProjectImportService {
 			description: projectData.description,
 			type: projectData.type || 'latex',
 			group: projectData.group,
+			compilerId: projectData.compilerId,
 			docUrl: projectData.docUrl,
 			createdAt: now,
 			updatedAt: now,

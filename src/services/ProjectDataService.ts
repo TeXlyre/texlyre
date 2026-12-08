@@ -255,6 +255,8 @@ export class ProjectDataService {
 				projectData.metadata.name,
 				projectData.metadata.description,
 				projectData.metadata.type,
+				projectData.metadata.group,
+				projectData.metadata.compilerId,
 			);
 		}
 
@@ -272,6 +274,7 @@ export class ProjectDataService {
 		projectDescription?: string,
 		projectType?: ProjectType,
 		projectGroup?: ProjectGroup,
+		compilerId?: string,
 	): Promise<void> {
 		const dbName = `texlyre-project-${projectId}`;
 		const metadataCollection = `${dbName}-yjs_metadata`;
@@ -313,6 +316,7 @@ export class ProjectDataService {
 				projectDescription,
 				projectType,
 				projectGroup,
+				compilerId,
 			);
 
 			moduleLog.info(
@@ -373,6 +377,7 @@ export class ProjectDataService {
 		projectDescription?: string,
 		projectType?: ProjectType,
 		projectGroup?: ProjectGroup,
+		compilerId?: string,
 	): Promise<void> {
 		return new Promise<void>((resolve, reject) => {
 			try {
@@ -404,6 +409,7 @@ export class ProjectDataService {
 								description: projectDescription,
 								type: projectType || 'latex',
 								group: projectGroup,
+								compilerId,
 							});
 						}
 					});

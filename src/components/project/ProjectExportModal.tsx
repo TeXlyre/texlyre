@@ -3,12 +3,15 @@ import type React from 'react';
 import { useState } from 'react';
 
 import { t } from '@/i18n';
+import { useProjectRemoteServices } from '../../hooks/useProjectRemoteServices';
 import {
 	type ExportOptions,
 	accountExportService,
 } from '../../services/AccountExportService';
+import { typesetterRegistryService } from '../../services/TypesetterRegistryService';
 import type { Project } from '../../types/projects';
 import { formatDate } from '../../utils/dateUtils';
+import { getRemoteServiceKey } from '../../utils/projectToolConfigUtils';
 import {
 	ExportIcon,
 	FileIcon,
@@ -34,6 +37,37 @@ const ProjectExportModal: React.FC<ProjectExportModalProps> = ({
 	const [includeDocuments, setIncludeDocuments] = useState(true);
 	const [includeFiles, setIncludeFiles] = useState(true);
 	const [includeTemporaryFiles, setIncludeTemporaryFiles] = useState(false);
+	const [includeRemoteServices, setIncludeRemoteServices] = useState(false);
+	const [selectedServices, setSelectedServices] = useState<Set<string>>(
+		new Set(),
+	);
+	const { services } = useProjectRemoteServices();
+	const groups = [
+		{ kind: 'typesetter', label: t('Remote Typesetter') },
+		{ kind: 'lsp', label: t('Language Servers') },
+		{ kind: 'agent', label: t('Agents') },
+		{ kind: 'storage', label: t('Storage') },
+	] as const;
+	const assignedCompilerIds = new Set(
+		selectedProjects.map(
+			(project) =>
+				project.compilerId ??
+				typesetterRegistryService.resolve(project.type)?.id,
+		),
+	);
+	const selectedCount = services.filter((service) =>
+		selectedServices.has(getRemoteServiceKey(service)),
+	).length;
+	const toggleServices = (keys: string[], checked: boolean) => {
+		setSelectedServices((previous) => {
+			const next = new Set(previous);
+			for (const key of keys) {
+				if (checked) next.add(key);
+				else next.delete(key);
+			}
+			return next;
+		});
+	};
 	const [isExporting, setIsExporting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +83,12 @@ const ProjectExportModal: React.FC<ProjectExportModalProps> = ({
 				includeDocuments: exportFormat === 'texlyre' ? includeDocuments : false,
 				includeFiles,
 				includeTemporaryFiles,
+				remoteServices:
+					exportFormat === 'texlyre' && includeRemoteServices
+						? services.filter((service) =>
+								selectedServices.has(getRemoteServiceKey(service)),
+							)
+						: undefined,
 				format: exportFormat,
 				projectIds: selectedProjects.map((p) => p.id),
 			};
@@ -58,6 +98,8 @@ const ProjectExportModal: React.FC<ProjectExportModalProps> = ({
 				options,
 			);
 
+			setIncludeRemoteServices(false);
+			setSelectedServices(new Set());
 			onClose();
 		} catch (error) {
 			setError(error instanceof Error ? error.message : t('Export failed'));
@@ -67,6 +109,8 @@ const ProjectExportModal: React.FC<ProjectExportModalProps> = ({
 	};
 
 	const handleClose = () => {
+		setIncludeRemoteServices(false);
+		setSelectedServices(new Set());
 		setError(null);
 		setIsExporting(false);
 		onClose();
@@ -205,6 +249,159 @@ const ProjectExportModal: React.FC<ProjectExportModalProps> = ({
 						/>
 						<span>{t('Include cache and temporary files')}</span>
 					</label>
+					{exportFormat === 'texlyre' && services.length > 0 && (
+						<>
+							<label className='checkbox-control'>
+								<input
+									type='checkbox'
+									checked={includeRemoteServices}
+									disabled={isExporting}
+									onChange={(e) => {
+										setIncludeRemoteServices(e.target.checked);
+										if (e.target.checked) {
+											setSelectedServices(
+												new Set(
+													services
+														.filter(
+															(service) =>
+																service.kind === 'typesetter' &&
+																!service.origin &&
+																service.config.enabled &&
+																assignedCompilerIds.has(service.config.id),
+														)
+														.map(getRemoteServiceKey),
+												),
+											);
+										}
+									}}
+								/>
+								<span>{t('Include remote service configurations')}</span>
+							</label>
+							{includeRemoteServices && (
+								<div className='ui-stack' data-gap='sm'>
+									<div className='ui-actions' data-align='end'>
+										<span className='ui-note'>
+											{t('{selected} of {total} selected', {
+												selected: selectedCount,
+												total: services.length,
+											})}
+										</span>
+										<button
+											type='button'
+											className='button secondary'
+											disabled={isExporting}
+											onClick={() =>
+												setSelectedServices(
+													new Set(services.map(getRemoteServiceKey)),
+												)
+											}
+										>
+											{t('Select all')}
+										</button>
+										<button
+											type='button'
+											className='button secondary'
+											disabled={isExporting}
+											onClick={() => setSelectedServices(new Set())}
+										>
+											{t('Clear selection')}
+										</button>
+									</div>
+									<div className='ui-list' data-scroll='medium'>
+										{groups.map(({ kind, label }) => {
+											const entries = services.filter(
+												(service) => service.kind === kind,
+											);
+											if (!entries.length) return null;
+											const keys = entries.map(getRemoteServiceKey);
+											const all = keys.every((key) =>
+												selectedServices.has(key),
+											);
+											const count = keys.filter((key) =>
+												selectedServices.has(key),
+											).length;
+											return (
+												<div
+													key={kind}
+													className='ui-list-item'
+													data-direction='column'
+													data-gap='sm'
+													data-padding='sm'
+												>
+													<label className='checkbox-control'>
+														<input
+															type='checkbox'
+															checked={all}
+															disabled={isExporting}
+															ref={(input) => {
+																if (input)
+																	input.indeterminate = count > 0 && !all;
+															}}
+															onChange={(e) =>
+																toggleServices(keys, e.target.checked)
+															}
+														/>
+														<strong>
+															{label} ({count}/{entries.length})
+														</strong>
+													</label>
+													{entries.map((service) => (
+														<label
+															key={getRemoteServiceKey(service)}
+															className='checkbox-control'
+														>
+															<input
+																type='checkbox'
+																checked={selectedServices.has(
+																	getRemoteServiceKey(service),
+																)}
+																disabled={isExporting}
+																onChange={(e) =>
+																	toggleServices(
+																		[getRemoteServiceKey(service)],
+																		e.target.checked,
+																	)
+																}
+															/>
+															<span>
+																{service.config.name}
+																{service.origin && (
+																	<span className='ui-note'>
+																		· {t('Shared by')}{' '}
+																		{service.origin.ownerName}
+																	</span>
+																)}
+																{kind === 'typesetter' &&
+																	assignedCompilerIds.has(
+																		service.config.id,
+																	) && (
+																		<span className='ui-note'>
+																			{' '}
+																			· {t('Project compiler')}
+																		</span>
+																	)}
+																{!service.config.enabled && (
+																	<span className='ui-note'>
+																		{' '}
+																		· {t('Disabled')}
+																	</span>
+																)}
+															</span>
+														</label>
+													))}
+												</div>
+											);
+										})}
+									</div>
+									<p className='ui-note'>
+										{t(
+											'Only selected configurations are exported. Stored projects include their project-specific storage key. Anyone with the archive can access that shared storage. Private client and session options are excluded.',
+										)}
+									</p>
+								</div>
+							)}
+						</>
+					)}
 				</div>
 
 				{exportFormat === 'files-only' && selectedProjects.length > 1 && (

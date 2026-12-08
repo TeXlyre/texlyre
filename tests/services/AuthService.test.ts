@@ -1,4 +1,6 @@
+// tests/services/AuthService.test.ts
 import { deleteDB, openDB } from 'idb';
+
 import { authService } from '@src/services/AuthService';
 import type { Project, ProjectCreateInput } from '@src/types/projects';
 import type { User } from '@src/types/auth';

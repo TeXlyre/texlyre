@@ -99,6 +99,7 @@ export const LSPConfigProvider: React.FC<LSPConfigProviderProps> = ({
 				const clientConfig = JSON.parse(config.clientConfig) as LSPClientConfig;
 				const registration = {
 					id: config.id,
+					transportId: config.transportId,
 					name: config.name,
 					enabled: config.enabled,
 					fileExtensions: config.fileExtensions,

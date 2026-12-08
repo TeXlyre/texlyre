@@ -95,6 +95,7 @@ export interface LSPServerConfig {
 
 export interface LSPConfigBlock {
 	id: string;
+	transportId?: string;
 	name: string;
 	enabled: boolean;
 	icon?: string;

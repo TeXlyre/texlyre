@@ -215,6 +215,7 @@ const AppRouter: React.FC = () => {
 				setCurrentProjectId(null);
 				sessionStorage.removeItem('currentProjectId');
 				checkedProjectRef.current = null;
+				sessionStorage.removeItem('lastCheckedDocUrl');
 				setCurrentView('projects');
 			}
 		},
@@ -284,6 +285,12 @@ const AppRouter: React.FC = () => {
 
 		const key = JSON.stringify([user.id, docUrl]);
 		if (checkedProjectRef.current === key) return;
+		if (
+			sessionStorage.getItem('lastCheckedDocUrl') === key &&
+			sessionStorage.getItem('currentProjectId') === docUrl.slice(4)
+		) {
+			return;
+		}
 		checkedProjectRef.current = key;
 
 		const checkAndCreateProject = async () => {
@@ -293,6 +300,7 @@ const AppRouter: React.FC = () => {
 				let project = existingProjects.find((p) => p.docUrl === docUrl);
 				if (!project) {
 					const metadata = await collabService.getDocumentMetadata(docUrl);
+					await new Promise((resolve) => setTimeout(resolve, 500));
 					if (checkedProjectRef.current !== key) return;
 					project = await createProject({
 						name: metadata
@@ -310,6 +318,7 @@ const AppRouter: React.FC = () => {
 				if (checkedProjectRef.current !== key) return;
 				setCurrentProjectId(project.id);
 				sessionStorage.setItem('currentProjectId', project.id);
+				sessionStorage.setItem('lastCheckedDocUrl', key);
 			} catch (error) {
 				if (checkedProjectRef.current === key) checkedProjectRef.current = null;
 				moduleLog.error(
@@ -407,6 +416,7 @@ const AppRouter: React.FC = () => {
 		setTargetDocId(null);
 		setTargetFilePath(null);
 		sessionStorage.removeItem('currentProjectId');
+		sessionStorage.removeItem('lastCheckedDocUrl');
 		replaceHash('');
 		window.location.reload();
 		setCurrentView('auth');
@@ -421,6 +431,7 @@ const AppRouter: React.FC = () => {
 		setTargetFilePath(null);
 		sessionStorage.removeItem('currentProjectId');
 		checkedProjectRef.current = null;
+		sessionStorage.removeItem('lastCheckedDocUrl');
 		replaceHash('');
 	};
 

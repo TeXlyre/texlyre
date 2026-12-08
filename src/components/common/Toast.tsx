@@ -21,6 +21,8 @@ interface ToastProps {
 
 const Toast: React.FC<ToastProps> = ({ notification, onDismiss }) => {
 	const [isVisible, setIsVisible] = useState(true);
+	const requiresDecision =
+		notification.duration === 0 && Boolean(notification.actions?.length);
 
 	useEffect(() => {
 		if (notification.duration && notification.duration > 0) {
@@ -89,7 +91,8 @@ const Toast: React.FC<ToastProps> = ({ notification, onDismiss }) => {
 								className={`button ${action.variant ?? 'secondary'}`}
 								onClick={() => {
 									action.onClick();
-									onDismiss(notification.id, notification.operationId);
+									if (!requiresDecision)
+										onDismiss(notification.id, notification.operationId);
 								}}
 							>
 								{action.label}
@@ -98,7 +101,7 @@ const Toast: React.FC<ToastProps> = ({ notification, onDismiss }) => {
 					</div>
 				)}
 			</div>
-			{notification.type !== 'loading' && (
+			{notification.type !== 'loading' && !requiresDecision && (
 				<button
 					type='button'
 					aria-label={t('Dismiss notification')}

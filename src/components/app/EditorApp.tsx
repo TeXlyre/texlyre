@@ -876,12 +876,10 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 							isInEditor={true}
 						/>
 					)}
-					{!isOfflineMode && (
-						<CollabStatusIndicator
-							className='header-collab-status'
-							docUrl={docUrl}
-						/>
-					)}
+					<CollabStatusIndicator
+						className='header-collab-status'
+						docUrl={docUrl}
+					/>
 					<SettingsButton className='header-settings-button' />
 					<UserDropdown
 						username={user?.username || ''}
@@ -1034,7 +1032,6 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 					isInEditor={true}
 				/>
 			)}
-			<ToastContainer />
 		</div>
 	);
 };
@@ -1069,6 +1066,7 @@ const EditorApp: React.FC<EditorAppProps> = (props) => {
 											<SharedToolsProvider docUrl={props.docUrl}>
 												<AgentSessionProvider>
 													<EditorAppView {...props} />
+													<ToastContainer />
 													<AgentPermissionModal />
 												</AgentSessionProvider>
 											</SharedToolsProvider>

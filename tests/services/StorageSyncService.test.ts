@@ -1,3 +1,4 @@
+// tests/services/StorageSyncService.test.ts
 import { webcrypto } from 'node:crypto';
 
 import type { Project } from '../../src/types/projects';
@@ -311,18 +312,26 @@ describe('StorageSyncService shared binding', () => {
 			persistence: collaboratorPersistence,
 		});
 
-		collaborator.attachSharedProject(
+		const identity = `storage:user-a:garage:${ownerBinding.storageProjectId}`;
+		await collaborator.storeProjectOfferKey('user-b', collaboratorProject.id, identity, sharedKey);
+		expect(collaborator.getProjectBinding('user-b', collaboratorProject.id)).toBeNull();
+		for (let attempt = 0; attempt < 2; attempt++) {
+			collaborator.attachSharedProject('user-b', collaboratorProject.id, 'garage', ownerBinding.storageProjectId, ownerBinding.baseRevision);
+			await collaborator.storeSharedProjectKey('user-b', collaboratorProject.id,
+				await collaborator.loadProjectOfferKey('user-b', collaboratorProject.id, identity),
+			);
+			if (attempt === 0) collaborator.disconnectProject('user-b', collaboratorProject.id);
+		}
+		remote.getCatalogueCount = 0;
+		expect(await collaborator.exportBoundProjectKey(
 			'user-b',
 			'shared-local-project',
-			'garage',
-			ownerBinding.storageProjectId,
-			ownerBinding.baseRevision,
-		);
-		await collaborator.storeSharedProjectKey(
+		)).toEqual(sharedKey);
+		expect(remote.getCatalogueCount).toBe(0);
+		await expect(collaborator.exportProjectKeyForSharing(
 			'user-b',
 			'shared-local-project',
-			sharedKey,
-		);
+		)).rejects.toThrow('Storage sharing is not enabled for this project');
 		collaborator.setShareWithCollaborators(
 			'user-b',
 			'shared-local-project',

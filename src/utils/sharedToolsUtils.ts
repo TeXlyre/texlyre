@@ -110,12 +110,27 @@ export function normalizeSharedToolPreferences(
 		}),
 	) as SharedToolPreferences['origins'];
 
+	const projectOffers = Object.fromEntries(
+		Object.entries(cloneRecord(value.projectOffers)).flatMap(
+			([projectKey, entries]) => {
+				if (!Array.isArray(entries)) return [];
+				const offers = entries.flatMap((entry): ObservedSharedTool[] => {
+					const tool = normalizeSharedToolAdvertisement(entry, true);
+					return tool
+						? [{ ...tool, advertiserId: projectKey, advertiserName: 'Project' }]
+						: [];
+				});
+				return [[projectKey, offers]];
+			},
+		),
+	);
 	return {
 		shareWithAll: normalizeTrueMap(value.shareWithAll),
 		shareProjectTools: normalizeTrueMap(value.shareProjectTools),
 		shareProjectAgents: normalizeTrueMap(value.shareProjectAgents),
 		decisions,
 		origins,
+		...(Object.keys(projectOffers).length ? { projectOffers } : {}),
 	};
 }
 
@@ -316,6 +331,7 @@ export function buildSharedToolAdvertisement(
 
 export function normalizeSharedToolAdvertisement(
 	value: unknown,
+	fromProject = false,
 ): SharedToolAdvertisement | null {
 	if (
 		!isRecord(value) ||
@@ -345,7 +361,10 @@ export function normalizeSharedToolAdvertisement(
 	}
 
 	let storage: SharedStorageAttachment | undefined;
-	if (value.kind === 'storage') {
+	if (
+		value.kind === 'storage' &&
+		(!fromProject || value.storage !== undefined)
+	) {
 		if (
 			!isRecord(value.storage) ||
 			typeof value.storage.storageProjectId !== 'string' ||
@@ -362,7 +381,8 @@ export function normalizeSharedToolAdvertisement(
 	}
 
 	const config = canonicalSharedConfig(value.kind, normalized, value.toolId);
-	if (!isToolShareable(config)) {
+	if (config.transportConfig.type === 'worker') return null;
+	if (!fromProject && !isToolShareable(config)) {
 		return null;
 	}
 
@@ -534,4 +554,24 @@ export function classifySharedToolConflict(
 	}
 
 	return { kind: 'none' };
+}
+
+export function mergeObservedSharedTools(
+	...groups: ObservedSharedTool[][]
+): ObservedSharedTool[] {
+	const tools = new Map<string, ObservedSharedTool>();
+	for (const group of groups) {
+		for (const tool of group) {
+			tools.set(
+				sharedToolIdentity(
+					tool.kind,
+					tool.ownerId,
+					tool.toolId,
+					tool.storage?.storageProjectId,
+				),
+				tool,
+			);
+		}
+	}
+	return [...tools.values()];
 }

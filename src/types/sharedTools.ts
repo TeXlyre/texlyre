@@ -26,6 +26,7 @@ export interface SharedToolPreferences {
 	shareProjectAgents: Record<string, true>;
 	decisions: Record<string, SharedToolDecision>;
 	origins: Record<string, SharedToolOrigin>;
+	projectOffers?: Record<string, ObservedSharedTool[]>;
 }
 
 export interface SharedStorageAttachment {

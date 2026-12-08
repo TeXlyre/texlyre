@@ -4,6 +4,7 @@ import { saveAs } from 'file-saver';
 import { t } from '@/i18n';
 import { createNamedLogger } from '@/logging';
 import { stripAnnotations, processFile } from '../utils/fileCommentUtils';
+import { toBase64Url } from '../utils/fileUtils';
 import { authService } from './AuthService';
 import {
 	type BackupLayoutService,
@@ -12,8 +13,15 @@ import {
 	UnifiedDataStructureService,
 } from './BackupLayoutService';
 import { ProjectDataService } from './ProjectDataService';
+import { storageSyncService } from './StorageSyncService';
 import { WriteTargetService, ZipTarget } from './WriteTargetService';
 import { importUserData, exportUserData } from '../utils/userDataUtils';
+import { isToolShareable } from '../utils/sharedToolsUtils';
+import {
+	PROJECT_REMOTE_SERVICES_PATH,
+	normalizeProjectRemoteServices,
+	type ProjectRemoteService,
+} from '../utils/projectToolConfigUtils';
 
 const moduleLog = createNamedLogger('AccountExportService');
 
@@ -22,6 +30,7 @@ export interface ExportOptions {
 	includeDocuments?: boolean;
 	includeFiles?: boolean;
 	includeTemporaryFiles?: boolean;
+	remoteServices?: ProjectRemoteService[];
 	includeUserData?: boolean;
 	projectIds?: string[];
 	format?: 'texlyre' | 'files-only';
@@ -187,6 +196,64 @@ class AccountExportService {
 					zipAdapter,
 					unifiedData,
 				);
+				if (
+					options.format === 'texlyre' &&
+					!options.includeAccount &&
+					!options.includeUserData &&
+					options.remoteServices?.length
+				) {
+					const services = await Promise.all(
+						options.remoteServices.map(async (service) => {
+							const origin = service.origin ?? {
+								ownerId: userId,
+								ownerName: user.name || user.username,
+								toolId: service.config.transportId ?? service.config.id,
+							};
+							if (service.kind !== 'storage') return { ...service, origin };
+							const storageAttachments: NonNullable<
+								ProjectRemoteService['storageAttachments']
+							> = [];
+							for (const project of projects) {
+								const binding = storageSyncService.getProjectBinding(
+									userId,
+									project.id,
+								);
+								if (
+									!binding?.enabled ||
+									binding.providerId !== service.config.id ||
+									!isToolShareable(service.config) ||
+									(!service.origin && !binding.baseRevision)
+								)
+									continue;
+								const projectKey =
+									await storageSyncService.exportBoundProjectKey(
+										userId,
+										project.id,
+									);
+								storageAttachments.push({
+									projectId: project.id,
+									storageProjectId: binding.storageProjectId,
+									projectKey: toBase64Url(projectKey),
+									baseRevision:
+										options.includeDocuments && options.includeFiles
+											? binding.baseRevision
+											: undefined,
+								});
+							}
+							return { ...service, origin, storageAttachments };
+						}),
+					);
+					const remoteServices = normalizeProjectRemoteServices({
+						version: 1,
+						services,
+					});
+					if (remoteServices.services.length) {
+						await zipAdapter.writeFile(
+							PROJECT_REMOTE_SERVICES_PATH,
+							JSON.stringify(remoteServices, null, 2),
+						);
+					}
+				}
 			}
 
 			const zipBlob = await zipAdapter.generateZip();

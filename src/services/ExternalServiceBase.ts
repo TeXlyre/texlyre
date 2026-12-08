@@ -17,6 +17,7 @@ export type StatusListener = (
 
 export interface ExternalServiceConfig {
 	id: string;
+	transportId?: string;
 	name: string;
 	enabled: boolean;
 	icon?: string;
@@ -42,7 +43,7 @@ export abstract class ExternalServiceBase<
 	protected abstract readonly transportLabel: string;
 
 	protected getTransportId(config: TConfig): string {
-		return config.id;
+		return config.transportId ?? config.id;
 	}
 
 	getConfig(configId: string): TConfig | undefined {
