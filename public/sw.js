@@ -1,5 +1,5 @@
 // These constants are automatically generated. Do not edit directly.
-// Generated on: 2026-12-08T15:23:39.706Z
+// Generated on: 2026-12-08T15:36:13.836Z
 const CACHE_NAME = `texlyre-v0.14.11`;
 const BASE_PATH = '/texlyre/';
 const FONTS_CACHE_NAME = 'fonts-cache-v1';
