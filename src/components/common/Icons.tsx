@@ -3039,3 +3039,46 @@ export const ToolbarDescriptionIcon: React.FC = () => (
 		<path d='M3 6h2v2H3z' />
 	</svg>
 );
+
+export const ChelysIcon: React.FC = () => (
+	<svg
+		xmlns='http://www.w3.org/2000/svg'
+		width='16'
+		height='16'
+		viewBox='140 420 400 400'
+		fill='currentColor'
+		aria-hidden='true'
+	>
+		<path d='M271 524C284 515 300 510 304 492C308 480 314 469 322 461C333 449 346 449 357 461C366 470 371 482 375 492C379 505 393 515 407 524L394 554C373 539 354 522 334 527C314 531 298 542 285 555Z' />
+		<path d='M196 533C215 512 250 503 269 521Q277 529 268 537L235 573H198Q177 572 185 554ZM484 533C465 512 430 503 411 521Q403 529 412 537L445 573H482Q503 572 495 554Z' />
+		<path d='M232 711L260 691L247 725Q243 736 274 763Q282 776 260 789L236 799Q211 809 218 785ZM448 711L420 691L433 725Q437 736 406 763Q398 776 420 789L444 799Q469 809 462 785ZM328 778H352L340 811Z' />
+		<ellipse
+			cx='340'
+			cy='646'
+			rx='119'
+			ry='136'
+			fill='none'
+			stroke='currentColor'
+			strokeWidth='20'
+		/>
+		<ellipse cx='340' cy='646' rx='87' ry='104' />
+	</svg>
+);
+
+export const MailIcon: React.FC = () => (
+	<svg
+		xmlns='http://www.w3.org/2000/svg'
+		width='16'
+		height='16'
+		viewBox='0 0 24 24'
+		fill='none'
+		stroke='currentColor'
+		strokeWidth='2'
+		strokeLinecap='round'
+		strokeLinejoin='round'
+		aria-hidden='true'
+	>
+		<rect x='3' y='5' width='18' height='14' rx='2' />
+		<path d='m3 7 9 6 9-6' />
+	</svg>
+);

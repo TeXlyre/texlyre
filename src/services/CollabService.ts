@@ -4,6 +4,7 @@ import { removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
 import { createNamedLogger } from '@/logging';
+import { peerKind } from '@chelys/peer/NativeScope';
 import { collabWebrtc } from '../extensions/yjs/CollabWebrtc';
 import { collabWebsocket } from '../extensions/yjs/CollabWebsocket';
 import type { User } from '../types/auth';
@@ -176,6 +177,8 @@ class CollabService {
 			provider = this.createWebrtcProvider(roomName, doc, options);
 		}
 
+		provider.awareness.setLocalStateField('peerKind', peerKind());
+
 		if (options?.autoReconnect) {
 			provider.on(
 				'status',
@@ -267,6 +270,7 @@ class CollabService {
 				id: user.id,
 				username: user.username,
 				name: user.username,
+				email: peerKind() === 'texlyre' ? user.email : undefined,
 				color: user.color,
 				colorLight: user.colorLight,
 			});

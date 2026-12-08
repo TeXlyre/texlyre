@@ -30,11 +30,15 @@
 	flex-shrink: 0;
 	border: 2px solid var(--pico-background);
 	transition: transform var(--transition-fast);
-	background-color: var(--collab-color);
+	background-color: var(--collab-color, var(--pico-secondary-background));
+}
+
+.collab-avatar[data-peer-kind="chelys"] {
+	border-radius: var(--radius-sm);
 }
 
 [data-theme-mode="light"] .collab-avatar {
-	background-color: var(--collab-color-light);
+	background-color: var(--collab-color-light, var(--pico-secondary-background));
 }
 
 .collab-avatars-row .collab-avatar + .collab-avatar {
@@ -110,15 +114,12 @@
 	margin-left: var(--space-xs);
 }
 
-.collab-avatar-tooltip-email {
-	font-size: var(--ui-tooltip-font-size, var(--font-size-caption));
-	color: var(--pico-primary);
-	text-decoration: none;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+.collab-avatars-panel-item .collab-avatar-email {
+	margin-inline-start: auto;
+	flex-shrink: 0;
 }
 
-.collab-avatar-tooltip-email:hover {
-	text-decoration: underline;
+.collab-avatar[data-peer-kind="chelys"] > svg {
+	width: 75%;
+	height: 75%;
 }

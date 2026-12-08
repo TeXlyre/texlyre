@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "lastUpdated": "2026-12-08T13:54:41.078Z",
-    "totalKeys": 2959
+    "lastUpdated": "2026-12-08T15:23:38.954Z",
+    "totalKeys": 2960
   },
   "languages": [
     {
@@ -10,7 +10,7 @@
       "nativeName": "English",
       "direction": "ltr",
       "coverage": 100,
-      "totalKeys": 2959,
+      "totalKeys": 2960,
       "translatedKeys": 0,
       "filePath": "locales/en.json"
     },
@@ -20,8 +20,8 @@
       "nativeName": "العربية",
       "direction": "rtl",
       "coverage": 95,
-      "totalKeys": 2959,
-      "translatedKeys": 2810,
+      "totalKeys": 2960,
+      "translatedKeys": 2811,
       "filePath": "locales/ar.json"
     },
     {
@@ -30,8 +30,8 @@
       "nativeName": "简体中文",
       "direction": "ltr",
       "coverage": 94,
-      "totalKeys": 2959,
-      "translatedKeys": 2796,
+      "totalKeys": 2960,
+      "translatedKeys": 2797,
       "filePath": "locales/zh-CN.json"
     },
     {
@@ -40,8 +40,8 @@
       "nativeName": "Español",
       "direction": "ltr",
       "coverage": 93,
-      "totalKeys": 2959,
-      "translatedKeys": 2758,
+      "totalKeys": 2960,
+      "translatedKeys": 2759,
       "filePath": "locales/es.json"
     },
     {
@@ -50,8 +50,8 @@
       "nativeName": "Deutsch",
       "direction": "ltr",
       "coverage": 92,
-      "totalKeys": 2959,
-      "translatedKeys": 2727,
+      "totalKeys": 2960,
+      "translatedKeys": 2728,
       "filePath": "locales/de.json"
     },
     {
@@ -60,8 +60,8 @@
       "nativeName": "Italiano",
       "direction": "ltr",
       "coverage": 91,
-      "totalKeys": 2959,
-      "translatedKeys": 2701,
+      "totalKeys": 2960,
+      "translatedKeys": 2702,
       "filePath": "locales/it.json"
     }
   ]

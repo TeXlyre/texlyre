@@ -314,6 +314,10 @@ describe('StorageSyncService shared binding', () => {
 
 		const identity = `storage:user-a:garage:${ownerBinding.storageProjectId}`;
 		await collaborator.storeProjectOfferKey('user-b', collaboratorProject.id, identity, sharedKey);
+		const storedOfferKeys = collaboratorPersistence.getItem(
+			'texlyre-user-user-b-storage-shared-project-keys',
+		);
+		expect(storedOfferKeys).not.toBeNull();
 		expect(collaborator.getProjectBinding('user-b', collaboratorProject.id)).toBeNull();
 		for (let attempt = 0; attempt < 2; attempt++) {
 			collaborator.attachSharedProject('user-b', collaboratorProject.id, 'garage', ownerBinding.storageProjectId, ownerBinding.baseRevision);
@@ -377,7 +381,11 @@ describe('StorageSyncService shared binding', () => {
 			collaboratorPersistence.getItem(
 				'texlyre-user-user-b-storage-shared-project-keys',
 			),
-		).toBe('{}');
+		).toBe(storedOfferKeys);
+		expect(collaborator.getProjectBinding('user-b', collaboratorProject.id)).toBeNull();
+		expect(
+			await collaborator.loadProjectOfferKey('user-b', collaboratorProject.id, identity),
+		).toEqual(sharedKey);
 	});
 });
 

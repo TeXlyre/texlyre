@@ -675,6 +675,7 @@ export const useEditorView = (
 			id: user.id,
 			username: user.username,
 			name: user.name,
+			email: user.email,
 			color: user.color,
 			colorLight: user.colorLight,
 			passwordHash: '',

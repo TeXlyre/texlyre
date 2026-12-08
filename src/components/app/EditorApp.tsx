@@ -841,13 +841,14 @@ const EditorAppView: React.FC<EditorAppProps> = ({
 							>
 								<EditIcon />
 							</button>
-							{provider?.awareness && (
+							{(provider?.awareness || user?.id) && (
 								<div
 									className='project-awareness'
 									onClick={(event) => event.stopPropagation()}
 								>
 									<CollaboratorAvatars
-										awareness={provider.awareness}
+										awareness={provider?.awareness}
+										accountUserId={user?.id}
 										excludeLocal
 										maxVisible={2}
 									/>

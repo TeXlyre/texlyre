@@ -176,6 +176,9 @@ const Register: React.FC<RegisterProps> = ({
 						disabled={isLoading}
 						autoComplete='email'
 					/>
+					<span className='ui-note'>
+						{t('Email is visible to project collaborators.')}
+					</span>
 				</div>
 
 				<div className='ui-field' data-spacing='section'>
